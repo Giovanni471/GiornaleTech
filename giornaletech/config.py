@@ -5,10 +5,21 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from . import i18n
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 
 load_dotenv(BASE_DIR / ".env")
+
+# ---------------------------------------------------------------------- lingua
+# Codice BCP-47 (es. "it", "en", "ja", "en-US"): la lingua di titoli, riassunti,
+# nomi sezione, footer e oggetto della email. Le fonti delle notizie NON cambiano.
+LANGUAGE_RAW = os.getenv("LANGUAGE", "")
+LANGUAGE, _language_found = i18n.normalize_language(LANGUAGE_RAW)
+# Avviso nell'email solo se il valore era presente ma non supportato:
+# un valore assente è il default voluto (inglese), non un errore.
+LANGUAGE_FALLBACK = bool(LANGUAGE_RAW.strip()) and not _language_found
 
 # ---------------------------------------------------------------- email (SMTP)
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")

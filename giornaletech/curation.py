@@ -1,4 +1,8 @@
-"""Curation delle notizie tramite LLM locale: filtro, raggruppamento, riassunti in italiano."""
+"""Curation delle notizie tramite LLM locale: filtro, raggruppamento, riassunti.
+
+La lingua di titoli, riassunti e nomi sezione segue la variabile LANGUAGE del
+.env (vedi i18n.py); le fonti delle notizie non cambiano mai.
+"""
 
 from __future__ import annotations
 
@@ -6,36 +10,35 @@ import json
 import logging
 from dataclasses import dataclass
 
-from . import config, llm
+from . import config, i18n, llm
 from .sources import NewsItem
 
 log = logging.getLogger(__name__)
 
-# Fonte unica di verità per le sezioni dell'email: nome + emoji.
-SECTION_EMOJI: list[tuple[str, str]] = [
-    ("Modelli AI", "🤖"),
-    ("Repo & Software", "📦"),
-    ("Tech & Ricerca", "🔧"),
-    ("Altro", "📰"),  # fallback: solo se il modello non rispetta le sezioni
-]
-SECTION_ORDER = [name for name, _ in SECTION_EMOJI]
-
 _ARXIV_DAILY_CAP = 10
 
-SYSTEM_PROMPT = f"""Sei il curatore editoriale di "GiornaleTech", un digest quotidiano di notizie tech per professionisti del settore.
+
+def build_system_prompt(language: str | None = None) -> str:
+    """Prompt di curation: output (titoli, riassunti, nomi sezione) in LANGUAGE."""
+    language = language or config.LANGUAGE
+    lang_name = i18n.language_english_name(language)
+    section_names = ", ".join(
+        f'"{i18n.section_display(language, key)}"' for key in i18n.SECTION_KEYS
+    )
+    other_name = i18n.other_name(language)
+    return f"""Sei il curatore editoriale di "GiornaleTech", un digest quotidiano di notizie tech per professionisti del settore.
 
 Ti verranno fornite notizie grezze raccolte da diverse fonti (Hacker News, GitHub Trending, arXiv, blog dei laboratori AI, testate tech). Il tuo lavoro:
 
 1. Seleziona le {config.MAX_ITEMS_IN_EMAIL} notizie più rilevanti per una persona in ambito tech: nuovi modelli AI, nuovi software o repository GitHub validi, nuove tecnologie, risultati di ricerca importanti. Dalle fonti arXiv includerne al massimo {_ARXIV_DAILY_CAP}.
 2. Scarta doppioni (la stessa storia raccontata da più fonti), promozioni, offerte commerciali e contenuti di basso valore informativo.
-3. Raggruppa le notizie selezionate in esattamente tre sezioni, in questo ordine:
-   - "Modelli AI"
-   - "Repo & Software"
-   - "Tech & Ricerca"
-4. Per ogni notizia scrivi: un titolo breve in italiano, un riassunto di 1-2 frasi in italiano, e l'URL ESATTO di una delle notizie fornite (non inventarne mai uno).
+3. Raggruppa le notizie selezionate in esattamente tre sezioni, in questo ordine, usando ESATTAMENTE questi nomi: {section_names}.
+4. Per ogni notizia scrivi: un titolo breve in {lang_name} ({language}), un riassunto di 1-2 frasi in {lang_name}, e l'URL ESATTO di una delle notizie fornite (non inventarne mai uno).
 
 Formato di risposta: SOLO un array JSON valido, nessun testo prima o dopo, in questo formato:
-[{{"section": "Modelli AI", "title": "...", "summary": "...", "url": "https://..."}}]"""
+[{{"section": "…", "title": "…", "summary": "…", "url": "https://…"}}]
+
+Importante: tutti i testi (titoli, riassunti e nomi di sezione) devono essere in {lang_name}."""
 
 
 @dataclass
@@ -46,13 +49,9 @@ class CuratedItem:
     url: str
 
 
-def normalize_section(section: str) -> str:
-    """Mappa il nome sezione restituito dal modello su una sezione canonica."""
-    cleaned = section.strip().lower()
-    for canonical in SECTION_ORDER[:3]:
-        if cleaned == canonical.lower():
-            return canonical
-    return "Altro"
+def normalize_section(section: str, language: str | None = None) -> str:
+    """Mappa il nome sezione restituito dal modello sulla chiave canonica interna."""
+    return i18n.section_key_for(section, language or config.LANGUAGE)
 
 
 def interleave_by_source(items: list[NewsItem], limit: int) -> list[NewsItem]:
@@ -127,10 +126,14 @@ def _save_raw_response(response: str) -> None:
 
 
 def fallback_curated(items: list[NewsItem]) -> list[CuratedItem]:
-    """Piano B senza LLM: elenco semplice delle prime notizie, tutte in 'Altro'."""
+    """Piano B senza LLM: elenco semplice delle prime notizie, tutte in "other".
+
+    Nota: senza LLM non c'è traduzione, quindi titoli e riassunti restano
+    nella lingua originale delle fonti.
+    """
     return [
         CuratedItem(
-            section="Altro",
+            section="other",
             title=item.title,
             summary=item.summary,
             url=item.url,
@@ -145,7 +148,7 @@ def curate(items: list[NewsItem]) -> list[CuratedItem]:
         llm.ensure_server()
         response = llm.chat(
             messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": build_system_prompt()},
                 {"role": "user", "content": build_user_prompt(items)},
             ]
         )

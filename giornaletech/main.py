@@ -30,6 +30,13 @@ def setup_logging() -> None:
 
 def run() -> int:
     setup_logging()
+    if config.LANGUAGE_FALLBACK:
+        log.warning(
+            "valore LANGUAGE='%s' non tra le lingue supportate: digest in inglese con avviso nell'email",
+            config.LANGUAGE_RAW,
+        )
+    else:
+        log.info("lingua del digest: %s", config.LANGUAGE)
     try:
         items = fetch_all()
         log.info("raccolte %d notizie grezze da tutte le fonti", len(items))

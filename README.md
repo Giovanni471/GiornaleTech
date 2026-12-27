@@ -13,7 +13,7 @@ news tech: nuovi modelli AI, nuovi software/repository GitHub, nuove tecnologie 
    retention 30 giorni.
 3. **Curation LLM** (`giornaletech/curation.py`): il modello locale **Qwen4 via LM Studio**
    filtra i doppioni, seleziona ~20 notizie, le raggruppa in 3 sezioni e scrive riassunti
-   in italiano. Lo script si autodifende: se il server LM Studio è spento o il modello non è
+   nella lingua configurata (`LANGUAGE` nel `.env`, default inglese). Lo script si autodifende: se il server LM Studio è spento o il modello non è
    caricato, li avvia via CLI `lms`. Se la chiamata LLM fallisce, usa un fallback senza LLM.
 4. **Email** (`giornaletech/mailer.py`): HTML minimale con sezioni 🤖 📦 🔧, inviata via SMTP
    (Gmail con app password). Credenziali in `.env` (mai nel codice).
@@ -54,7 +54,11 @@ L'attivita' gira quando l'utente è loggato; se il PC è spento alle 8:00,
 
 - LM Studio deve avere il modello `qwen/qwen4-35b-a3b` disponibile (modifiable in `.env`).
 - Il CLI `lms` deve essere nel PATH (si trova in `%USERPROFILE%\.lmstudio\bin`).
-- I riassunti sono in italiano; i link puntano alle fonti originali in inglese.
+- **Lingua del digest**: la variabile `LANGUAGE` nel `.env` (codice BCP-47: `it`, `en`,
+  `fr`, `de`, `es`, `pt`, `nl`, `ru`, `pl`, `tr`, `ja`, `ko`, `zh`, `ar`, `hi`) decide la
+  lingua di titoli, riassunti, nomi sezione, footer e oggetto email. Le fonti delle notizie
+  restano sempre le stesse; i link puntano alle fonti originali. Un valore `LANGUAGE`
+  mancante o non supportato fa falling back sull'inglese e aggiunge un avviso nell'email.
 - **Con credenziali email placeholder l'agente termina con exit code 1 ad ogni
   esecuzione** (perché non può inviare): è il modo in cui il Task Scheduler segnala
   che la configurazione non è completa. Il digest viene comunque salvato in
