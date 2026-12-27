@@ -26,7 +26,7 @@ without them the agent still builds and saves it locally.
 ## Setup
 
 ```powershell
-cd C:\Users\Giovanni\Desktop\Agenti\GiornaleTech
+cd C:\Users\{User}\Desktop\Agenti\GiornaleTech
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements-dev.txt
 Copy-Item .env.example .env   # then fill .env with your SMTP credentials
