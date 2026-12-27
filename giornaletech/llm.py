@@ -1,4 +1,9 @@
-"""Client per il server LM Studio locale (API OpenAI-compatible) + auto-avvio via CLI `lms`."""
+"""Client LLM tramite lo standard OpenAI (API /chat/completions).
+
+Provider configurabile via .env (vedi config.py):
+- "lmstudio" (default): server locale, con auto-avvio via CLI `lms`;
+- "openai": qualsiasi endpoint OpenAI-compatible, autenticato con Bearer token.
+"""
 
 from __future__ import annotations
 
@@ -25,7 +30,7 @@ def list_models(timeout: float = 5) -> list[str] | None:
     sta rispondendo, non va riavviato.
     """
     try:
-        response = requests.get(f"{config.LMSTUDIO_URL}/models", timeout=timeout)
+        response = requests.get(f"{config.LLM_API_URL}/models", timeout=timeout)
         response.raise_for_status()
         return [m["id"] for m in response.json().get("data", [])]
     except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
@@ -68,7 +73,10 @@ def ensure_server() -> None:
 
     Usa il CLI `lms` se necessario (server spento o modello non caricato).
     Solleva LLMUnavailable se dopo l'attesa il modello non è raggiungibile.
+    Nessun effetto per i provider remoti ("openai"): non c'è server locale da avviare.
     """
+    if config.LLM_PROVIDER != "lmstudio":
+        return
     try:
         models = list_models()
     except requests.HTTPError as exc:
@@ -81,30 +89,33 @@ def ensure_server() -> None:
         _run_cli(["server", "start"])
         if not _wait_for(lambda: list_models() is not None, config.LLM_STARTUP_WAIT):
             raise LLMUnavailable(
-                f"il server LM Studio su {config.LMSTUDIO_URL} non risponde dopo {config.LLM_STARTUP_WAIT}s"
+                f"il server LM Studio su {config.LLM_API_URL} non risponde dopo {config.LLM_STARTUP_WAIT}s"
             )
         models = list_models() or []
 
-    if config.LMSTUDIO_MODEL not in models:
-        log.info("modello '%s' non tra quelli caricati %s: provo a caricarlo", config.LMSTUDIO_MODEL, models)
-        _run_cli(["load", config.LMSTUDIO_MODEL])
-        if not _wait_for(lambda: config.LMSTUDIO_MODEL in (list_models() or []), config.LLM_STARTUP_WAIT):
-            raise LLMUnavailable(f"modello '{config.LMSTUDIO_MODEL}' non caricato dopo {config.LLM_STARTUP_WAIT}s")
-        log.info("modello '%s' caricato", config.LMSTUDIO_MODEL)
+    if config.LLM_MODEL not in models:
+        log.info("modello '%s' non tra quelli caricati %s: provo a caricarlo", config.LLM_MODEL, models)
+        _run_cli(["load", config.LLM_MODEL])
+        if not _wait_for(lambda: config.LLM_MODEL in (list_models() or []), config.LLM_STARTUP_WAIT):
+            raise LLMUnavailable(f"modello '{config.LLM_MODEL}' non caricato dopo {config.LLM_STARTUP_WAIT}s")
+        log.info("modello '%s' caricato", config.LLM_MODEL)
 
 
 def chat(messages: list[dict]) -> str:
-    """Chiamata chat/completions al server LM Studio, con i parametri di config. Solleva in caso di errore."""
+    """Chiamata chat/completions al provider configurato, con i parametri di config. Solleva in caso di errore."""
     payload = {
-        "model": config.LMSTUDIO_MODEL,
+        "model": config.LLM_MODEL,
         "messages": messages,
         "temperature": config.LLM_TEMPERATURE,
         "max_tokens": config.LLM_MAX_TOKENS,
         "stream": False,
     }
-    response = requests.post(f"{config.LMSTUDIO_URL}/chat/completions", json=payload, timeout=config.LLM_TIMEOUT)
+    headers = {"Authorization": f"Bearer {config.LLM_API_KEY}"} if config.LLM_API_KEY else {}
+    response = requests.post(
+        f"{config.LLM_API_URL}/chat/completions", json=payload, headers=headers, timeout=config.LLM_TIMEOUT
+    )
     response.raise_for_status()
     data = response.json()
     choice = data.get("choices", [{}])[0]
-    log.debug("LM Studio: finish_reason=%s usage=%s", choice.get("finish_reason"), data.get("usage"))
+    log.debug("LLM: finish_reason=%s usage=%s", choice.get("finish_reason"), data.get("usage"))
     return choice.get("message", {}).get("content") or ""

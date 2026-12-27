@@ -45,9 +45,23 @@ def email_configured() -> bool:
     )
 
 
-# ------------------------------------------------------------------- LM Studio
-LMSTUDIO_URL = os.getenv("LMSTUDIO_URL", "http://localhost:1234/v1")
-LMSTUDIO_MODEL = os.getenv("LMSTUDIO_MODEL", "qwen/qwen4-35b-a3b")
+# ------------------------------------------------------------------------ LLM
+# Provider LLM configurabile tramite lo standard OpenAI (API /chat/completions).
+# "lmstudio" = server locale, con auto-avvio via CLI `lms`; "openai" = endpoint
+# OpenAI-compatible (OpenAI, proxy, OpenRouter...) con API key.
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "lmstudio").strip().lower()
+if LLM_PROVIDER not in ("lmstudio", "openai"):
+    raise ValueError(f"LLM_PROVIDER sconosciuto: '{LLM_PROVIDER}' (validi: lmstudio, openai)")
+
+_LLM_DEFAULTS = {
+    "lmstudio": ("http://localhost:1234/v1", "qwen/qwen4-35b-a3b"),
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
+}
+_LLM_DEFAULT_URL, _LLM_DEFAULT_MODEL = _LLM_DEFAULTS[LLM_PROVIDER]
+
+LLM_API_URL = os.getenv("LLM_API_URL") or _LLM_DEFAULT_URL
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_MODEL = os.getenv("LLM_MODEL") or _LLM_DEFAULT_MODEL
 LMSTUDIO_CLI = os.getenv("LMSTUDIO_CLI", "lms")
 LLM_TIMEOUT = int(os.getenv("LLM_TIMEOUT") or "300")
 LLM_STARTUP_WAIT = 180  # secondi max di attesa per avvio server / caricamento modello
