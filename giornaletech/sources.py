@@ -5,7 +5,7 @@ from __future__ import annotations
 import html as html_lib
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable
 
 import feedparser
@@ -24,7 +24,6 @@ class NewsItem:
     url: str
     source: str
     summary: str = ""
-    extra: dict = field(default_factory=dict)
 
 
 def clean_html(text: str) -> str:
@@ -61,7 +60,6 @@ def parse_hn_hits(data: dict) -> list[NewsItem]:
                 url=url,
                 source="Hacker News",
                 summary=f"{points} punti, {comments} commenti",
-                extra={"points": points, "comments": comments},
             )
         )
     return items
@@ -109,7 +107,6 @@ def parse_trending_html(page_html: str) -> list[NewsItem]:
                 url=f"https://github.com/{repo}",
                 source="GitHub Trending",
                 summary=summary,
-                extra={"language": language},
             )
         )
     return items
@@ -120,30 +117,22 @@ def fetch_github_trending() -> list[NewsItem]:
     return parse_trending_html(page)
 
 
-# ---------------------------------------------------------------------- arXiv
-def parse_arxiv_feed(feed) -> list[NewsItem]:
-    """Funzione pura: converte un feed Atom arXiv (feedparser) in NewsItem."""
+# ------------------------------------------------- RSS/Atom generico (arXiv incluso)
+def parse_feed_entries(feed, source_name: str, limit: int | None = config.MAX_PER_FEED) -> list[NewsItem]:
+    """Funzione pura: converte un feed Atom/RSS generico in NewsItem.
+
+    Usata sia per le testate sia per arXiv (dove il tetto è già imposto
+    dall'API con max_results, quindi limit=None).
+    """
     items: list[NewsItem] = []
-    for entry in feed.entries:
+    entries = feed.entries if limit is None else feed.entries[:limit]
+    for entry in entries:
         title = " ".join((entry.title or "").split())
-        url = (entry.link or "").strip()
+        url = (entry.link or entry.id or "").strip()
         if not title or not url:
             continue
         summary = clean_html(entry.get("summary", ""))[:400]
-        authors = ", ".join(a.name for a in entry.get("authors", [])[:3])
-        category = ""
-        tags = entry.get("tags") or []
-        if tags:
-            category = tags[0].term
-        items.append(
-            NewsItem(
-                title=title,
-                url=url,
-                source="arXiv",
-                summary=summary,
-                extra={"authors": authors, "category": category},
-            )
-        )
+        items.append(NewsItem(title=title, url=url, source=source_name, summary=summary))
     return items
 
 
@@ -160,21 +149,7 @@ def fetch_arxiv() -> list[NewsItem]:
         },
     )
     feed = feedparser.parse(response.content)
-    return parse_arxiv_feed(feed)
-
-
-# ------------------------------------------------------------------------ RSS
-def parse_feed_entries(feed, source_name: str) -> list[NewsItem]:
-    """Funzione pura: converte un feed RSS/Atom generico in NewsItem."""
-    items: list[NewsItem] = []
-    for entry in feed.entries[: config.MAX_PER_FEED]:
-        title = " ".join((entry.title or "").split())
-        url = (entry.link or entry.id or "").strip()
-        if not title or not url:
-            continue
-        summary = clean_html(entry.get("summary", ""))[:400]
-        items.append(NewsItem(title=title, url=url, source=source_name, summary=summary))
-    return items
+    return parse_feed_entries(feed, "arXiv", limit=None)
 
 
 def make_rss_fetcher(source_name: str, url: str) -> Callable[[], list[NewsItem]]:

@@ -30,8 +30,14 @@ class SeenStore:
             log.warning("seen.json illeggibile, lo considered vuoto: %s", exc)
             self._seen = {}
             return
+        if not isinstance(raw, dict):
+            # JSON valido ma non un oggetto (es. [] o "testo"): romperebbe
+            # l'agente ogni giorno, quindi si riparte da vuoto.
+            log.warning("seen.json non contiene un oggetto JSON, lo considered vuoto")
+            self._seen = {}
+            return
         cutoff = (date.today() - timedelta(days=self.retention_days)).isoformat()
-        self._seen = {url: seen for url, seen in raw.items() if seen >= cutoff}
+        self._seen = {str(url): str(seen) for url, seen in raw.items() if str(seen) >= cutoff}
 
     def filter_new(self, items: list[NewsItem]) -> list[NewsItem]:
         return [item for item in items if item.url not in self._seen]

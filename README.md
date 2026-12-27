@@ -55,3 +55,10 @@ L'attivita' gira quando l'utente è loggato; se il PC è spento alle 8:00,
 - LM Studio deve avere il modello `qwen/qwen4-35b-a3b` disponibile (modifiable in `.env`).
 - Il CLI `lms` deve essere nel PATH (si trova in `%USERPROFILE%\.lmstudio\bin`).
 - I riassunti sono in italiano; i link puntano alle fonti originali in inglese.
+- **Con credenziali email placeholder l'agente termina con exit code 1 ad ogni
+  esecuzione** (perché non può inviare): è il modo in cui il Task Scheduler segnala
+  che la configurazione non è completa. Il digest viene comunque salvato in
+  `data/last_email.html` e il log in `data/giornaletech.log`.
+- SMTP: porta 587 (STARTTLS, default) o 465 (TLS implicito, `SMTP_PORT=465`).
+- Le notizie arXiv nel digest sono limitate a ~10/giorno per scelta di design:
+  il tetto è imposto nel prompt di curation (`_ARXIV_DAILY_CAP` in `curation.py`).

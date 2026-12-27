@@ -12,7 +12,8 @@ load_dotenv(BASE_DIR / ".env")
 
 # ---------------------------------------------------------------- email (SMTP)
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+# `or` gestisce anche il caso di variabile presente ma vuota nel .env
+SMTP_PORT = int(os.getenv("SMTP_PORT") or "587")
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 EMAIL_TO = os.getenv("EMAIL_TO", "")
@@ -37,12 +38,12 @@ def email_configured() -> bool:
 LMSTUDIO_URL = os.getenv("LMSTUDIO_URL", "http://localhost:1234/v1")
 LMSTUDIO_MODEL = os.getenv("LMSTUDIO_MODEL", "qwen/qwen4-35b-a3b")
 LMSTUDIO_CLI = os.getenv("LMSTUDIO_CLI", "lms")
-LLM_TIMEOUT = int(os.getenv("LLM_TIMEOUT", "300"))
+LLM_TIMEOUT = int(os.getenv("LLM_TIMEOUT") or "300")
 LLM_STARTUP_WAIT = 180  # secondi max di attesa per avvio server / caricamento modello
 LLM_TEMPERATURE = 0.3
 # I modelli "reasoning" (es. Qwen4) consumano token di reasoning prima dell'output:
 # serve un budget generoso per lasciare spazio al contenuto finale.
-LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "8192"))
+LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS") or "8192")
 
 # --------------------------------------------------------------------- fonti
 HN_ALGOLIA_URL = "https://hn.algolia.com/api/v1/search"

@@ -46,3 +46,12 @@ def test_seen_file_corrotto_non_rompe(tmp_path):
     path.write_text("{{{ non json", encoding="utf-8")
     store = SeenStore(path, retention_days=30)
     assert len(store) == 0
+
+
+def test_seen_file_valido_ma_non_oggetto_non_rompe(tmp_path):
+    # JSON valido ma non un dict (es. una lista): non deve mandare l'agente in crash loop
+    path = tmp_path / "seen.json"
+    path.write_text('["https://a", "https://b"]', encoding="utf-8")
+    store = SeenStore(path, retention_days=30)
+    assert len(store) == 0
+    assert len(store.filter_new([_item("https://a")])) == 1

@@ -11,13 +11,22 @@ from .sources import NewsItem
 
 log = logging.getLogger(__name__)
 
-SECTION_ORDER = ["Modelli AI", "Repo & Software", "Tech & Ricerca", "Altro"]
+# Fonte unica di verità per le sezioni dell'email: nome + emoji.
+SECTION_EMOJI: list[tuple[str, str]] = [
+    ("Modelli AI", "🤖"),
+    ("Repo & Software", "📦"),
+    ("Tech & Ricerca", "🔧"),
+    ("Altro", "📰"),  # fallback: solo se il modello non rispetta le sezioni
+]
+SECTION_ORDER = [name for name, _ in SECTION_EMOJI]
 
-SYSTEM_PROMPT = """Sei il curatore editoriale di "GiornaleTech", un digest quotidiano di notizie tech per professionisti del settore.
+_ARXIV_DAILY_CAP = 10
+
+SYSTEM_PROMPT = f"""Sei il curatore editoriale di "GiornaleTech", un digest quotidiano di notizie tech per professionisti del settore.
 
 Ti verranno fornite notizie grezze raccolte da diverse fonti (Hacker News, GitHub Trending, arXiv, blog dei laboratori AI, testate tech). Il tuo lavoro:
 
-1. Seleziona le 20 notizie più rilevanti per una persona in ambito tech: nuovi modelli AI, nuovi software o repository GitHub validi, nuove tecnologie, risultati di ricerca importanti.
+1. Seleziona le {config.MAX_ITEMS_IN_EMAIL} notizie più rilevanti per una persona in ambito tech: nuovi modelli AI, nuovi software o repository GitHub validi, nuove tecnologie, risultati di ricerca importanti. Dalle fonti arXiv includerne al massimo {_ARXIV_DAILY_CAP}.
 2. Scarta doppioni (la stessa storia raccontata da più fonti), promozioni, offerte commerciali e contenuti di basso valore informativo.
 3. Raggruppa le notizie selezionate in esattamente tre sezioni, in questo ordine:
    - "Modelli AI"
@@ -26,7 +35,7 @@ Ti verranno fornite notizie grezze raccolte da diverse fonti (Hacker News, GitHu
 4. Per ogni notizia scrivi: un titolo breve in italiano, un riassunto di 1-2 frasi in italiano, e l'URL ESATTO di una delle notizie fornite (non inventarne mai uno).
 
 Formato di risposta: SOLO un array JSON valido, nessun testo prima o dopo, in questo formato:
-[{"section": "Modelli AI", "title": "...", "summary": "...", "url": "https://..."}]"""
+[{{"section": "Modelli AI", "title": "...", "summary": "...", "url": "https://..."}}]"""
 
 
 @dataclass
@@ -46,9 +55,26 @@ def normalize_section(section: str) -> str:
     return "Altro"
 
 
+def interleave_by_source(items: list[NewsItem], limit: int) -> list[NewsItem]:
+    """Round-robin tra le fonti prima del taglio: nessuna fonte viene esclusa
+    solo perché arriva per ultima nell'ordine di raccolta."""
+    groups: dict[str, list[NewsItem]] = {}
+    for item in items:
+        groups.setdefault(item.source, []).append(item)
+    queues = list(groups.values())
+
+    result: list[NewsItem] = []
+    while len(result) < limit and any(queues):
+        for queue in queues:
+            if queue and len(result) < limit:
+                result.append(queue.pop(0))
+    return result
+
+
 def build_user_prompt(items: list[NewsItem]) -> str:
+    selected = interleave_by_source(items, config.MAX_ITEMS_FOR_LLM)
     lines = []
-    for index, item in enumerate(items[: config.MAX_ITEMS_FOR_LLM], start=1):
+    for index, item in enumerate(selected, start=1):
         summary = item.summary[:300]
         line = f"[{index}] ({item.source}) {item.title} — {item.url}"
         if summary:
@@ -60,15 +86,6 @@ def build_user_prompt(items: list[NewsItem]) -> str:
         f"Seleziona le {config.MAX_ITEMS_IN_EMAIL} più rilevanti, raggruppale nelle tre sezioni richieste "
         "e rispondi SOLO con l'array JSON richiesto.\n\n" + body
     )
-
-
-def _save_raw_response(response: str) -> None:
-    """Salva la risposta grezza del modello su file, per diagnosi future."""
-    try:
-        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-        (config.DATA_DIR / "last_llm_response.txt").write_text(response, encoding="utf-8")
-    except OSError as exc:
-        log.warning("impossibile salvare la risposta grezza del modello: %s", exc)
 
 
 def parse_model_response(text: str) -> list[CuratedItem] | None:
@@ -98,6 +115,15 @@ def parse_model_response(text: str) -> list[CuratedItem] | None:
         if len(curated) >= config.MAX_ITEMS_IN_EMAIL:
             break
     return curated or None
+
+
+def _save_raw_response(response: str) -> None:
+    """Salva la risposta grezza del modello su file, per diagnosi future."""
+    try:
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        (config.DATA_DIR / "last_llm_response.txt").write_text(response, encoding="utf-8")
+    except OSError as exc:
+        log.warning("impossibile salvare la risposta grezza del modello: %s", exc)
 
 
 def fallback_curated(items: list[NewsItem]) -> list[CuratedItem]:

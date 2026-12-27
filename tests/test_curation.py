@@ -32,3 +32,18 @@ def test_fallback_curated_rispetta_il_tetto():
     out = curation.fallback_curated(items)
     assert len(out) == curation.config.MAX_ITEMS_IN_EMAIL
     assert all(i.section == "Altro" for i in out)
+
+
+def test_interleave_by_source_rappresenta_tutte_le_fonti():
+    # 3 fonti, tetto 6: il taglio piatto escluderebbe l'ultima fonte,
+    # l'interleaving deve rappresentarle tutte
+    items = [NewsItem(title=f"{s}{i}", url=f"https://{s}/{i}", source=s) for s in ("A", "B", "C") for i in range(10)]
+    out = curation.interleave_by_source(items, 6)
+    assert len(out) == 6
+    sources = {i.source for i in out}
+    assert sources == {"A", "B", "C"}
+
+
+def test_interleave_by_source_sotto_tetto_restituisce_tutto():
+    items = [NewsItem(title="t", url="https://a", source="A")]
+    assert len(curation.interleave_by_source(items, 100)) == 1

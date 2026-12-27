@@ -44,7 +44,7 @@ def test_parse_hn_hits():
     # la storia con titolo vuoto viene scartata
     assert len(items) == 2
     assert items[0].url == "https://example.com/story"
-    assert items[0].extra["points"] == 100
+    assert items[0].summary == "100 punti, 42 commenti"
     # la storia senza URL esterna cade sul link di HN
     assert items[1].url == "https://news.ycombinator.com/item?id=2"
 

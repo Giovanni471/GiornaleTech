@@ -4,14 +4,9 @@ from __future__ import annotations
 
 import html as html_lib
 
-from .curation import CuratedItem, SECTION_ORDER
+from .curation import CuratedItem, SECTION_EMOJI, SECTION_ORDER
 
-_SECTION_EMOJI = {
-    "Modelli AI": "🤖",
-    "Repo & Software": "📦",
-    "Tech & Ricerca": "🔧",
-    "Altro": "📰",
-}
+_EMOJI_BY_SECTION = dict(SECTION_EMOJI)
 
 _STYLE = (
     "font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;max-width:720px;margin:0 auto;padding:16px;"
@@ -33,11 +28,11 @@ def build_html(curated: list[CuratedItem], date_label: str) -> str:
         f"GiornaleTech — {html_lib.escape(date_label)}</h1>",
     ]
 
-    for section in list(SECTION_ORDER) + [s for s in groups if s not in SECTION_ORDER]:
+    for section in SECTION_ORDER:
         items = groups.get(section)
         if not items:
             continue
-        emoji = _SECTION_EMOJI.get(section, "📰")
+        emoji = _EMOJI_BY_SECTION.get(section, "📰")
         parts.append(f'<h2 style="font-size:17px;margin-top:24px;">{emoji} {html_lib.escape(section)}</h2>')
         parts.append('<ul style="padding-left:20px;">')
         for item in items:

@@ -17,14 +17,18 @@ class LLMUnavailable(RuntimeError):
     pass
 
 
-def list_models(base_url: str | None = None, timeout: float = 5) -> list[str] | None:
-    """Ritorna gli id dei modelli caricati, o None se il server non risponde."""
-    base_url = base_url or config.LMSTUDIO_URL
+def list_models(timeout: float = 5) -> list[str] | None:
+    """Ritorna gli id dei modelli disponibili.
+
+    None significa "server non raggiungibile" (connection error / timeout).
+    Un errore HTTP (es. 404 da un proxy) viene invece propagato: il server
+    sta rispondendo, non va riavviato.
+    """
     try:
-        response = requests.get(f"{base_url}/models", timeout=timeout)
+        response = requests.get(f"{config.LMSTUDIO_URL}/models", timeout=timeout)
         response.raise_for_status()
         return [m["id"] for m in response.json().get("data", [])]
-    except requests.RequestException:
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
         return None
 
 
@@ -32,9 +36,16 @@ def _run_cli(args: list[str]) -> None:
     """Esegue il CLI `lms`; logga output ed errori senza mai sollevare."""
     cmd = [config.LMSTUDIO_CLI, *args]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
         if result.returncode != 0:
-            log.warning("comando %s fallito (code %d): %s", cmd, result.returncode, result.stderr.strip())
+            log.warning("comando %s fallito (code %d): %s", cmd, result.returncode, (result.stderr or "").strip())
         else:
             log.info("comando %s ok", cmd)
     except FileNotFoundError:
@@ -52,61 +63,48 @@ def _wait_for(predicate, timeout: float, interval: float = 3.0) -> bool:
     return False
 
 
-def ensure_server(base_url: str | None = None, model: str | None = None) -> None:
+def ensure_server() -> None:
     """Garantisce che il server LM Studio risponda e che il modello sia caricato.
 
     Usa il CLI `lms` se necessario (server spento o modello non caricato).
     Solleva LLMUnavailable se dopo l'attesa il modello non è raggiungibile.
     """
-    base_url = base_url or config.LMSTUDIO_URL
-    model = model or config.LMSTUDIO_MODEL
+    try:
+        models = list_models()
+    except requests.HTTPError as exc:
+        # Il server risponde ma /models dà errore: è su, non riavviarlo.
+        log.warning("LM Studio risponde con errore HTTP a /models (%s): proseguo verso la chat", exc)
+        return
 
-    models = list_models(base_url)
     if models is None:
         log.info("server LM Studio non risponde: provo ad avviarlo con il CLI")
         _run_cli(["server", "start"])
-        if not _wait_for(lambda: list_models(base_url) is not None, config.LLM_STARTUP_WAIT):
-            raise LLMUnavailable(f"il server LM Studio su {base_url} non risponde dopo {config.LLM_STARTUP_WAIT}s")
-        models = list_models(base_url) or []
+        if not _wait_for(lambda: list_models() is not None, config.LLM_STARTUP_WAIT):
+            raise LLMUnavailable(
+                f"il server LM Studio su {config.LMSTUDIO_URL} non risponde dopo {config.LLM_STARTUP_WAIT}s"
+            )
+        models = list_models() or []
 
-    if model not in models:
-        log.info("modello '%s' non tra quelli caricati %s: provo a caricarlo", model, models)
-        _run_cli(["load", model])
-        if not _wait_for(lambda: model in (list_models(base_url) or []), config.LLM_STARTUP_WAIT):
-            raise LLMUnavailable(f"modello '{model}' non caricato dopo {config.LLM_STARTUP_WAIT}s")
-        log.info("modello '%s' caricato", model)
+    if config.LMSTUDIO_MODEL not in models:
+        log.info("modello '%s' non tra quelli caricati %s: provo a caricarlo", config.LMSTUDIO_MODEL, models)
+        _run_cli(["load", config.LMSTUDIO_MODEL])
+        if not _wait_for(lambda: config.LMSTUDIO_MODEL in (list_models() or []), config.LLM_STARTUP_WAIT):
+            raise LLMUnavailable(f"modello '{config.LMSTUDIO_MODEL}' non caricato dopo {config.LLM_STARTUP_WAIT}s")
+        log.info("modello '%s' caricato", config.LMSTUDIO_MODEL)
 
 
-def chat(
-    messages: list[dict],
-    model: str | None = None,
-    base_url: str | None = None,
-    timeout: float | None = None,
-    temperature: float | None = None,
-    max_tokens: int | None = None,
-) -> str:
-    """Chiamata chat/completions al server LM Studio. Solleva in caso di errore."""
-    base_url = base_url or config.LMSTUDIO_URL
-    model = model or config.LMSTUDIO_MODEL
-    timeout = timeout if timeout is not None else config.LLM_TIMEOUT
-    temperature = config.LLM_TEMPERATURE if temperature is None else temperature
-    max_tokens = config.LLM_MAX_TOKENS if max_tokens is None else max_tokens
-
+def chat(messages: list[dict]) -> str:
+    """Chiamata chat/completions al server LM Studio, con i parametri di config. Solleva in caso di errore."""
     payload = {
-        "model": model,
+        "model": config.LMSTUDIO_MODEL,
         "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
+        "temperature": config.LLM_TEMPERATURE,
+        "max_tokens": config.LLM_MAX_TOKENS,
         "stream": False,
     }
-    response = requests.post(f"{base_url}/chat/completions", json=payload, timeout=timeout)
+    response = requests.post(f"{config.LMSTUDIO_URL}/chat/completions", json=payload, timeout=config.LLM_TIMEOUT)
     response.raise_for_status()
     data = response.json()
     choice = data.get("choices", [{}])[0]
-    usage = data.get("usage", {})
-    log.debug(
-        "LM Studio: finish_reason=%s usage=%s",
-        choice.get("finish_reason"),
-        usage,
-    )
+    log.debug("LM Studio: finish_reason=%s usage=%s", choice.get("finish_reason"), data.get("usage"))
     return choice.get("message", {}).get("content") or ""
