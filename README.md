@@ -1,7 +1,10 @@
 # GiornaleTech
 
-A personal agent that emails you a digest of the main tech news every day at **8:00**:
-new AI models, new software/GitHub repositories, new technologies and research.
+A personal agent that curates a digest of the main tech news: new AI models, new
+software/GitHub repositories, new technologies and research. Run it manually whenever
+you want, or schedule it (the helper script defaults to 8:00 daily, but the time is a
+parameter). When SMTP credentials are configured in `.env`, each run emails the digest;
+without them the agent still builds and saves it locally.
 
 ## How it works
 
@@ -41,14 +44,18 @@ The agent runs even with placeholder `.env` values: it saves the digest to `data
 and logs to `data/giornaletech.log`. This way you can verify sources and LLM curation before
 configuring email.
 
-## Automatic scheduling at 8:00
+## Automatic scheduling (optional)
+
+The program does not schedule anything by itself: to run it automatically you register a
+Windows scheduled task (no administration needed, run once from your user PowerShell):
 
 ```powershell
-.\scripts\register_task.ps1          # registers the scheduled task at 08:00
-.\scripts\unregister_task.ps1        # to remove it
+.\scripts\register_task.ps1                   # daily at 08:00 (default)
+.\scripts\register_task.ps1 -At 09:30         # daily at 09:30
+.\scripts\unregister_task.ps1                 # to remove it
 ```
 
-The task runs when the user is logged in; if the PC is off at 8:00,
+The task runs when the user is logged in; if the PC is off at the scheduled time,
 `-StartWhenAvailable` runs it at the next startup.
 
 ## Notes
@@ -65,5 +72,8 @@ The task runs when the user is logged in; if the PC is off at 8:00,
   configuration is incomplete. The digest is still saved to
   `data/last_email.html` and the log to `data/giornaletech.log`.
 - SMTP: port 587 (STARTTLS, default) or 465 (implicit TLS, `SMTP_PORT=465`).
+- No email is sent when there are no new items: `data/seen.json` deduplicates against
+  the last 30 days of URLs, so running the agent twice in a day sends nothing the
+  second time.
 - arXiv news in the digest are limited to ~10/day by design:
   the cap is enforced in the curation prompt (`_ARXIV_DAILY_CAP` in `curation.py`).
