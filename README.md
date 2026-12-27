@@ -13,8 +13,9 @@ news tech: nuovi modelli AI, nuovi software/repository GitHub, nuove tecnologie 
    retention 30 giorni.
 3. **Curation LLM** (`giornaletech/curation.py`): il modello locale **Qwen4 via LM Studio**
    filtra i doppioni, seleziona ~20 notizie, le raggruppa in 3 sezioni e scrive riassunti
-   nella lingua configurata (`LANGUAGE` nel `.env`, default inglese). Lo script si autodifende: se il server LM Studio è spento o il modello non è
-   caricato, li avvia via CLI `lms`. Se la chiamata LLM fallisce, usa un fallback senza LLM.
+   nella lingua configurata (`LANGUAGE` nel `.env`, default inglese). Lo script si
+   autodifende: se il server LM Studio è spento o il modello non è caricato, li avvia
+   via CLI `lms`. Se la chiamata LLM fallisce, usa un fallback senza LLM.
 4. **Email** (`giornaletech/mailer.py`): HTML minimale con sezioni 🤖 📦 🔧, inviata via SMTP
    (Gmail con app password). Credenziali in `.env` (mai nel codice).
 

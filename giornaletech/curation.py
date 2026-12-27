@@ -18,9 +18,9 @@ log = logging.getLogger(__name__)
 _ARXIV_DAILY_CAP = 10
 
 
-def build_system_prompt(language: str | None = None) -> str:
+def build_system_prompt() -> str:
     """Prompt di curation: output (titoli, riassunti, nomi sezione) in LANGUAGE."""
-    language = language or config.LANGUAGE
+    language = config.LANGUAGE
     lang_name = i18n.language_english_name(language)
     section_names = ", ".join(
         f'"{i18n.section_display(language, key)}"' for key in i18n.SECTION_KEYS
@@ -49,9 +49,9 @@ class CuratedItem:
     url: str
 
 
-def normalize_section(section: str, language: str | None = None) -> str:
+def normalize_section(section: str) -> str:
     """Mappa il nome sezione restituito dal modello sulla chiave canonica interna."""
-    return i18n.section_key_for(section, language or config.LANGUAGE)
+    return i18n.section_key_for(section, config.LANGUAGE)
 
 
 def interleave_by_source(items: list[NewsItem], limit: int) -> list[NewsItem]:

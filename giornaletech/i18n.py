@@ -14,7 +14,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class LanguageInfo:
     english_name: str
-    # display name per each canonical key in SECTION_KEYS order
+    # nome da mostrare per ciascuna chiave canonica di SECTION_KEYS, in ordine
     sections: tuple[str, str, str]
     other: str
     footer: str

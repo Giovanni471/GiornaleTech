@@ -1,13 +1,5 @@
-import pytest
-
 from giornaletech import curation
 from giornaletech.sources import NewsItem
-
-
-@pytest.fixture(autouse=True)
-def lingua_default(monkeypatch):
-    # i test non devono dipendere dal contenuto del .env sulla macchina
-    monkeypatch.setattr(curation.config, "LANGUAGE", "it")
 
 
 def test_parse_model_response_valido_con_text_attorno(monkeypatch):
