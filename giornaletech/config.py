@@ -1,5 +1,6 @@
 """Configurazione centrale: legge il file .env ed espone le costanti."""
 
+import logging
 import os
 from pathlib import Path
 
@@ -59,10 +60,18 @@ _LLM_DEFAULTS = {
 }
 _LLM_DEFAULT_URL, _LLM_DEFAULT_MODEL = _LLM_DEFAULTS[LLM_PROVIDER]
 
-LLM_API_URL = os.getenv("LLM_API_URL") or _LLM_DEFAULT_URL
+LLM_API_URL = (os.getenv("LLM_API_URL") or _LLM_DEFAULT_URL).rstrip("/")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL") or _LLM_DEFAULT_MODEL
 LMSTUDIO_CLI = os.getenv("LMSTUDIO_CLI", "lms")
+
+# Le vecchie LMSTUDIO_URL/LMSTUDIO_MODEL non sono più lette (sostituite da
+# LLM_API_URL/LLM_MODEL): se presenti nell'ambiente, warn esplicito invece
+# di essere ignorate in silenzio (stessa filosofia del warning su LANGUAGE).
+if os.getenv("LMSTUDIO_URL") or os.getenv("LMSTUDIO_MODEL"):
+    logging.getLogger(__name__).warning(
+        "LMSTUDIO_URL/LMSTUDIO_MODEL non sono più lette: usare LLM_API_URL/LLM_MODEL nel .env"
+    )
 LLM_TIMEOUT = int(os.getenv("LLM_TIMEOUT") or "300")
 LLM_STARTUP_WAIT = 180  # secondi max di attesa per avvio server / caricamento modello
 LLM_TEMPERATURE = 0.3

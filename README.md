@@ -57,6 +57,11 @@ The curation model is any OpenAI-standard chat API (`/chat/completions`), select
   `LLM_API_KEY` is sent as a `Bearer` token only when set; the local provider does not
   need it. With remote providers the `lms` auto-start logic is skipped entirely.
 
+  An unknown `LLM_PROVIDER` value is **fatal at startup** (`ValueError`, fail-fast): a typo
+  in `.env` stops the run immediately instead of degrading silently. The old
+  `LMSTUDIO_URL` / `LMSTUDIO_MODEL` variables are no longer read: if present they trigger a
+  warning and are ignored (use `LLM_API_URL` / `LLM_MODEL` instead).
+
 ## Manual run (test)
 
 ```powershell
