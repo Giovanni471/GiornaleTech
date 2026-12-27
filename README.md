@@ -1,23 +1,23 @@
 # GiornaleTech
 
-Agente personale che ogni giorno alle **8:00** manda per email un digest delle principali
-news tech: nuovi modelli AI, nuovi software/repository GitHub, nuove tecnologie e ricerca.
+A personal agent that emails you a digest of the main tech news every day at **8:00**:
+new AI models, new software/GitHub repositories, new technologies and research.
 
-## Come funziona
+## How it works
 
-1. **Raccolta** (`giornaletech/sources.py`): Hacker News (API Algolia), GitHub Trending (daily),
-   arXiv (cs.AI/cs.LG/cs.CL), RSS di The Verge, Ars Technica, TechCrunch, MIT Technology Review,
-   OpenAI News, Google DeepMind. Anthropic e Meta AI non hanno RSS ufficiali: usano Google News
-   con filtro `site:`. Ogni fonte fallisce in modo indipendente (log su file, niente crash).
-2. **Deduplica** (`giornaletech/dedupe.py`): `data/seen.json` ricorda gli URL già visti,
-   retention 30 giorni.
-3. **Curation LLM** (`giornaletech/curation.py`): il modello locale **Qwen4 via LM Studio**
-   filtra i doppioni, seleziona ~20 notizie, le raggruppa in 3 sezioni e scrive riassunti
-   nella lingua configurata (`LANGUAGE` nel `.env`, default inglese). Lo script si
-   autodifende: se il server LM Studio è spento o il modello non è caricato, li avvia
-   via CLI `lms`. Se la chiamata LLM fallisce, usa un fallback senza LLM.
-4. **Email** (`giornaletech/mailer.py`): HTML minimale con sezioni 🤖 📦 🔧, inviata via SMTP
-   (Gmail con app password). Credenziali in `.env` (mai nel codice).
+1. **Collection** (`giornaletech/sources.py`): Hacker News (Algolia API), GitHub Trending (daily),
+   arXiv (cs.AI/cs.LG/cs.CL), RSS feeds of The Verge, Ars Technica, TechCrunch, MIT Technology Review,
+   OpenAI News, Google DeepMind. Anthropic and Meta AI have no official RSS: they use Google News
+   with a `site:` filter. Each source fails independently (logged to file, no crash).
+2. **Deduplication** (`giornaletech/dedupe.py`): `data/seen.json` remembers already-seen URLs,
+   30-day retention.
+3. **LLM curation** (`giornaletech/curation.py`): the local **Qwen4 model via LM Studio**
+   filters duplicates, picks ~20 news items, groups them into 3 sections and writes summaries
+   in the configured language (`LANGUAGE` in `.env`, English by default). The script self-defends:
+   if the LM Studio server is off or the model is not loaded, it starts them via the `lms`
+   CLI. If the LLM call fails, it uses a no-LLM fallback.
+4. **Email** (`giornaletech/mailer.py`): minimal HTML with sections 🤖 📦 🔧, sent via SMTP
+   (Gmail with app password). Credentials live in `.env` (never in code).
 
 ## Setup
 
@@ -25,45 +25,45 @@ news tech: nuovi modelli AI, nuovi software/repository GitHub, nuove tecnologie 
 cd C:\Users\Giovanni\Desktop\Agenti\GiornaleTech
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements-dev.txt
-Copy-Item .env.example .env   # poi compila .env con le tue credenziali SMTP
+Copy-Item .env.example .env   # then fill .env with your SMTP credentials
 ```
 
-Per Gmail genera una **app password** (16 caratteri) su
-<https://myaccount.google.com/apppasswords> e mettila in `.env` come `SMTP_PASSWORD`.
+For Gmail, generate an **app password** (16 characters) at
+<https://myaccount.google.com/apppasswords> and put it in `.env` as `SMTP_PASSWORD`.
 
-## Esecuzione manuale (test)
+## Manual run (test)
 
 ```powershell
 .\scripts\run_daily.ps1
 ```
 
-Anche con `.env` placeholder l'agente gira: salva il digest in `data/last_email.html`
-e logga su `data/giornaletech.log`. Così puoi verificare fonti e curation LLM prima
-di configurare la email.
+The agent runs even with placeholder `.env` values: it saves the digest to `data/last_email.html`
+and logs to `data/giornaletech.log`. This way you can verify sources and LLM curation before
+configuring email.
 
-## Attivazione automatica alle 8:00
+## Automatic scheduling at 8:00
 
 ```powershell
-.\scripts\register_task.ps1          # registra l'attivita' pianificata alle 08:00
-.\scripts\unregister_task.ps1        # per rimuoverla
+.\scripts\register_task.ps1          # registers the scheduled task at 08:00
+.\scripts\unregister_task.ps1        # to remove it
 ```
 
-L'attivita' gira quando l'utente è loggato; se il PC è spento alle 8:00,
-`-StartWhenAvailable` la esegue al primo avvio successivo.
+The task runs when the user is logged in; if the PC is off at 8:00,
+`-StartWhenAvailable` runs it at the next startup.
 
-## Note
+## Notes
 
-- LM Studio deve avere il modello `qwen/qwen4-35b-a3b` disponibile (modifiable in `.env`).
-- Il CLI `lms` deve essere nel PATH (si trova in `%USERPROFILE%\.lmstudio\bin`).
-- **Lingua del digest**: la variabile `LANGUAGE` nel `.env` (codice BCP-47: `it`, `en`,
-  `fr`, `de`, `es`, `pt`, `nl`, `ru`, `pl`, `tr`, `ja`, `ko`, `zh`, `ar`, `hi`) decide la
-  lingua di titoli, riassunti, nomi sezione, footer e oggetto email. Le fonti delle notizie
-  restano sempre le stesse; i link puntano alle fonti originali. Un valore `LANGUAGE`
-  mancante o non supportato fa falling back sull'inglese e aggiunge un avviso nell'email.
-- **Con credenziali email placeholder l'agente termina con exit code 1 ad ogni
-  esecuzione** (perché non può inviare): è il modo in cui il Task Scheduler segnala
-  che la configurazione non è completa. Il digest viene comunque salvato in
-  `data/last_email.html` e il log in `data/giornaletech.log`.
-- SMTP: porta 587 (STARTTLS, default) o 465 (TLS implicito, `SMTP_PORT=465`).
-- Le notizie arXiv nel digest sono limitate a ~10/giorno per scelta di design:
-  il tetto è imposto nel prompt di curation (`_ARXIV_DAILY_CAP` in `curation.py`).
+- LM Studio must have the `qwen/qwen4-35b-a3b` model available (configurable in `.env`).
+- The `lms` CLI must be on the PATH (it lives in `%USERPROFILE%\.lmstudio\bin`).
+- **Digest language**: the `LANGUAGE` variable in `.env` (BCP-47 code: `it`, `en`,
+  `fr`, `de`, `es`, `pt`, `nl`, `ru`, `pl`, `tr`, `ja`, `ko`, `zh`, `ar`, `hi`) decides the
+  language of titles, summaries, section names, footer and email subject. The news sources
+  always stay the same; links point to the original sources. A missing or unsupported
+  `LANGUAGE` value falls back to English and adds a notice in the email.
+- **With placeholder email credentials the agent exits with code 1 on every
+  run** (because it cannot send): this is how Task Scheduler signals that the
+  configuration is incomplete. The digest is still saved to
+  `data/last_email.html` and the log to `data/giornaletech.log`.
+- SMTP: port 587 (STARTTLS, default) or 465 (implicit TLS, `SMTP_PORT=465`).
+- arXiv news in the digest are limited to ~10/day by design:
+  the cap is enforced in the curation prompt (`_ARXIV_DAILY_CAP` in `curation.py`).
